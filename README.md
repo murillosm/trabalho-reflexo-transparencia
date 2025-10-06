@@ -1,3 +1,3 @@
-# cg2022
+# cg2025
 
-Computação Gráfica 2022
+Computação Gráfica 2025

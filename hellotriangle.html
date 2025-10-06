@@ -2,16 +2,26 @@
 <body>
 <script type="vertex" id="vs">
     #version 300 es
+    in vec4 position;
+    in vec4 color;
+    out vec4 vColor;
     void main() {
-
+        gl_Position=position;
+        vColor=color;
     }
 </script>
 
+<!-- Deslocar o triangulo para esquerda, Aumentar o tamanho do triangulo,
+mudar o brilho do triangulo, pintar só metade de triangulo --!>
+
 <script type="fragment" id="fs">
     #version 300 es
-    precision highp float;
-    void main() {
 
+    precision highp float;
+    in vec4 vColor;
+    out vec4 fragColor;
+    void main() {
+        fragColor=vColor;
     }
 </script>
 
@@ -54,6 +64,41 @@
     }
     gl.useProgram(program);
 
+    let  vertex = [
+        vec4(0.0,0.5,0.0,1.0),
+        vec4(-0.5,-0.5,0.0,1.0),
+        vec4(0.5,-0.5,0.0,1.0),
+    ]
+
+    let  color = [
+        vec4(1.0,0.0,0.0,1.0),
+        vec4(0.0,1.0,0.0,1.0),
+        vec4(0.0,0.0,1.0,1.0),
+    ]
+
+    let positionArray=[];
+    positionArray.push(vertex[0]);
+    positionArray.push(vertex[1]);
+    positionArray.push(vertex[2]);
+    let colorArray=[];
+    colorArray.push(color[0]);
+    colorArray.push(color[1]);
+    colorArray.push(color[2]);
+
+    let positionBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,positionBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,flatten(positionArray),gl.STATIC_DRAW);
+    let positionLoc= gl.getAttribLocation(program,"position");
+    gl.vertexAttribPointer(positionLoc,4,gl.FLOAT,false,0,0);
+    gl.enableVertexAttribArray(positionLoc);
+
+    let colorBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,colorBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,flatten(colorArray),gl.STATIC_DRAW);
+    let colorLoc= gl.getAttribLocation(program,"color");
+    gl.vertexAttribPointer(colorLoc,4,gl.FLOAT,false,0,0);
+    gl.enableVertexAttribArray(colorLoc);
+
 
 
     ////////////////
@@ -61,7 +106,8 @@
     ////////////////
 
     let render = function (){
-
+        gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
+        gl.drawArrays(gl.TRIANGLES,0,3);
         requestAnimationFrame(render);
     }
 
