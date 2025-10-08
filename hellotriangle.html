@@ -6,9 +6,12 @@
     in vec4 color;
     out vec4 vColor;
     void main() {
-        gl_Position=position;
-        gl_Position.xy=gl_Position.xy*1.2;
-        gl_Position.x-=0.3;
+        float a= radians(90.0);
+        mat3 rotation = mat3(cos(a),-sin(a),0,
+                        sin(a),cos(a),0,
+                        0,0,1);
+        vec3 newPosition = rotation*position.xyz;
+        gl_Position = vec4(newPosition,1);
         vColor=color;
     }
 </script>
@@ -23,11 +26,6 @@
     out vec4 fragColor;
     void main() {
          fragColor=vColor;
-        if ( gl_FragCoord.x > 572.0)
-            fragColor=vColor+vec4(0.3,0.3,0.3,0.0);
-        else
-            fragColor=vColor;
-
     }
 </script>
 
@@ -71,9 +69,9 @@
     gl.useProgram(program);
 
     let  vertex = [
-        vec4(0.0,0.5,0.0,1.0),
-        vec4(-0.5,-0.5,0.0,1.0),
-        vec4(0.5,-0.5,0.0,1.0),
+        vec4(0.6,0.5,0.0,1.0),
+        vec4(0.5,1.0,0.0,1.0),
+        vec4(0.35,0.5,0.0,1.0),
     ]
 
     let  color = [
