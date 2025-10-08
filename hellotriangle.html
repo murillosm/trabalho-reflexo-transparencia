@@ -7,12 +7,13 @@
     out vec4 vColor;
     void main() {
         gl_Position=position;
+        gl_Position.xy=gl_Position.xy*1.2;
+        gl_Position.x-=0.3;
         vColor=color;
     }
 </script>
 
-<!-- Deslocar o triangulo para esquerda, Aumentar o tamanho do triangulo,
-mudar o brilho do triangulo, pintar só metade de triangulo --!>
+
 
 <script type="fragment" id="fs">
     #version 300 es
@@ -21,7 +22,12 @@ mudar o brilho do triangulo, pintar só metade de triangulo --!>
     in vec4 vColor;
     out vec4 fragColor;
     void main() {
-        fragColor=vColor;
+         fragColor=vColor;
+        if ( gl_FragCoord.x > 572.0)
+            fragColor=vColor+vec4(0.3,0.3,0.3,0.0);
+        else
+            fragColor=vColor;
+
     }
 </script>
 
