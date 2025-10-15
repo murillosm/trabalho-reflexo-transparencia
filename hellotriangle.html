@@ -4,10 +4,10 @@
     #version 300 es
     in vec4 position;
     in vec4 color;
-    uniform mat4 modelMatrix;
+    uniform mat4 mvpMatrix;
     out vec4 vColor;
     void main() {
-        gl_Position = modelMatrix*position;
+        gl_Position = mvpMatrix*position;
         vColor=color;
     }
 </script>
@@ -110,14 +110,13 @@
     let ModelMatrix = mult(translate(centerx,centery,centerz),
     mult(rotateZ(90),mult(scale(2,2,1),
         translate(-centerx,-centery,-centerz))));
-    let  modelMatrixLoc =gl.getUniformLocation(program,"modelMatrix");
-    gl.uniformMatrix4fv(modelMatrixLoc,false,flatten(ModelMatrix));
 
-    let viewMatrix= lookAt(vec3(0,0,3),vec3(0,0,0), vec3(0,1,0))
+    let viewMatrix= lookAt(vec3(0,0,9),vec3(5,0,0), vec3(0,1,0));
     let aspect= canvas.width/canvas.height;
-    let projectionMatrix = perspective(45,aspect,1,5)
-
-
+    let projectionMatrix = perspective(45,aspect,1,12);
+    let mvpMatrix = mult(projectionMatrix,mult(viewMatrix,ModelMatrix) );
+    let mvpLoc =gl.getUniformLocation(program,"mvpMatrix");
+    gl.uniformMatrix4fv(mvpLoc,false,flatten(mvpMatrix));
 
     ////////////////
     // DRAW
