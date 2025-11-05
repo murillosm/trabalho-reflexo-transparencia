@@ -139,7 +139,9 @@
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,image);
+    gl.generateMipmap(gl.TEXTURE_2D);
     gl.uniform1i(gl.getUniformLocation(program,"textureMap"),0) //substituir 0 por 1,2,3... quando estiver com mais de uma textura
+
 
     let centerLoc = gl.getUniformLocation(program,"center");
     let centerx = (vertex[0][0] + vertex[1][0] + vertex[2][0])/3;
