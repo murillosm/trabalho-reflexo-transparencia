@@ -5,10 +5,17 @@
     in vec4 position;
     in vec4 color;
     in vec2 texCoord;
-    uniform mat4 mvpMatrix;
+    in vec3 normal;
+    uniform mat4 vpMatrix;
+    uniform mat4 mMatrix;
     out vec2 ftexCoord;
+    out vec4 ipNormal;
+    out vec4 rotPosition;
+
     void main() {
-        gl_Position = mvpMatrix*position;
+        ipNormal= mMatrix*vec4(normal,0);
+        rotPosition =mMatrix*position;
+        gl_Position = vpMatrix*rotPosition;
         ftexCoord=texCoord;
     }
 </script>
@@ -19,10 +26,19 @@
     #version 300 es
     precision highp float;
     in vec2 ftexCoord;
-    uniform SAMPLER2D textureMap;
+    in vec4 ipNormal;
+    in vec4 rotPosition;
+    uniform sampler2D textureMap;
+    uniform vec4  lightIntensity;
+    uniform vec4  lightPosition;
+    uniform vec4 ambientLight;
+
     out vec4 fragColor;
     void main() {
-         fragColor= texture(textureMap,ftexCoord);
+        vec4 lightDir= normalize(rotPosition-lightPosition);
+        vec4 light =ambientLight + lightIntensity*dot(lightDir,normalize(ipNormal));
+        light.a=1.0;
+        fragColor= light*texture(textureMap,ftexCoord);
     }
 </script>
 
@@ -89,28 +105,48 @@
         vec4(0.5,0.5,0.5,1.0),
     ]
 
+
+
     let texCoord = [
-        vec2(0,0),
-        vec2(0,1),
+        vec2(-1,-1),
+        vec2(-1,1),
         vec2(1,1),
-        vec2(1,0),
+        vec2(1,-1),
     ]
 
     let positionArray=[];
     let colorArray=[];
+    let textCoordArray=[];
+    let normalArray=[];
     function  quad(a,b,c,d) {
+        let v1=(subtract(vertex[b],vertex[a]));
+        let v2=(subtract(vertex[c],vertex[b]));
+        let normal = cross(v1,v2);
+        normalArray.push(normal);
+        normalArray.push(normal);
+        normalArray.push(normal);
         positionArray.push(vertex[a]);
         positionArray.push(vertex[b]);
         positionArray.push(vertex[c]);
         colorArray.push(color[a]);
         colorArray.push(color[b]);
         colorArray.push(color[c]);
+        textCoordArray.push(texCoord[0]);
+        textCoordArray.push(texCoord[1]);
+        textCoordArray.push(texCoord[2]);
+
+        normalArray.push(normal);
+        normalArray.push(normal);
+        normalArray.push(normal);
         positionArray.push(vertex[a]);
         positionArray.push(vertex[c]);
         positionArray.push(vertex[d]);
         colorArray.push(color[a]);
         colorArray.push(color[c]);
         colorArray.push(color[d]);
+        textCoordArray.push(texCoord[0]);
+        textCoordArray.push(texCoord[2]);
+        textCoordArray.push(texCoord[3]);
     }
 
     quad (0,1,2,3);
@@ -134,11 +170,27 @@
     gl.vertexAttribPointer(colorLoc,4,gl.FLOAT,false,0,0);
     gl.enableVertexAttribArray(colorLoc);
 
+    let normalBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,normalBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,flatten(normalArray),gl.STATIC_DRAW);
+    let normalLoc= gl.getAttribLocation(program,"normal");
+    gl.vertexAttribPointer(normalLoc,3,gl.FLOAT,false,0,0);
+    gl.enableVertexAttribArray(normalLoc);
+
+    let texCoordBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,texCoordBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,flatten(textCoordArray),gl.STATIC_DRAW);
+    let texCoordLoc= gl.getAttribLocation(program,"texCoord");
+    gl.vertexAttribPointer(texCoordLoc,2,gl.FLOAT,false,0,0);
+    gl.enableVertexAttribArray(texCoordLoc);
+
     let image = document.getElementById("texture");
     let texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,image);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);         //espelhamento
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.uniform1i(gl.getUniformLocation(program,"textureMap"),0) //substituir 0 por 1,2,3... quando estiver com mais de uma textura
 
@@ -153,17 +205,27 @@
     /*let ModelMatrix = mult(translate(centerx,centery,centerz),
     mult(rotateZ(0),mult(scale(1,1,1),
         translate(-centerx,-centery,-centerz)))); */
+    const ambientLight= vec4(0.3,0.3,0.3,1);
+    const lightPosition = vec4(0,0,2,1);
+    const lightIntensity = vec4(1.2,1.2,1.2,1);
+    gl.uniform4fv(gl.getUniformLocation(program,"ambientLight"),ambientLight);
+    gl.uniform4fv(gl.getUniformLocation(program,"lightPosition"),lightPosition);
+    gl.uniform4fv(gl.getUniformLocation(program,"lightIntensity"),lightIntensity);
+
+
     let viewMatrix= lookAt(vec3(0,0,5),vec3(0,0,0), vec3(0,1,0));
     let aspect= canvas.width/canvas.height;
     let projectionMatrix = perspective(45,aspect,1,12);
-    let mvpLoc =gl.getUniformLocation(program,"mvpMatrix");
+    let vpLoc =gl.getUniformLocation(program,"vpMatrix");
     let vpMatrix = mult(projectionMatrix,viewMatrix);
+    gl.uniformMatrix4fv(vpLoc,false,flatten(vpMatrix));
+
+    let mLoc =gl.getUniformLocation(program,"mMatrix");
     let i=0;
     let render = function (){
         let ModelMatrix = mult(rotateZ(i),mult(rotateY(i),rotateX(i)));
-        let mvpMatrix = mult(vpMatrix,ModelMatrix);
         i= (i+1)%360;
-        gl.uniformMatrix4fv(mvpLoc,false,flatten(mvpMatrix));
+        gl.uniformMatrix4fv(mLoc,false,flatten(ModelMatrix));
         gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
         gl.drawArrays(gl.TRIANGLES,0,positionArray.length);
         requestAnimationFrame(render);
