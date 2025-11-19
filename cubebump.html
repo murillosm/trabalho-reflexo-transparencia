@@ -45,11 +45,15 @@
 
     out vec4 fragColor;
     void main() {
+        vec4 bumpNormal = 2.0*texture(bumpMap,ftexCoord) -1.0;
+        bumpNormal.w=0.0;
+        mat4 TBN = mat4(normalize(ipTangent), normalize(ipBinormal), normalize( ipNormal), vec4(0.0,0.0,0.0,1.0) );
+        vec4 trueNormal= TBN *bumpNormal;
         vec4 lightDir= normalize(rotPosition-lightPosition);
-        vec4 reflectLD= reflect(lightDir,normalize(ipNormal));
+        vec4 reflectLD= reflect(lightDir,trueNormal);
         vec4 viewDir = normalize( vec4(camPos,1.0) - rotPosition);
-        float n=250.0;
-        vec4 light = ambientLight + lightIntensity* max(0.0,dot(lightDir,normalize(ipNormal))) +
+        float n=40.0;
+        vec4 light = ambientLight + lightIntensity* max(0.0,dot(lightDir,trueNormal)) +
         pow(max(0.0,dot(reflectLD,viewDir)),n);
         light.a=1.0;
         fragColor= light*texture(textureMap,ftexCoord);
