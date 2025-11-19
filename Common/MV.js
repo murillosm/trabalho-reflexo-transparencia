@@ -767,10 +767,11 @@ function cross( u, v )
     }
 
     if ( v.type == 'vec4' && v.type == 'vec4') {
-      var result = vec3(
+      var result = vec4(
           u[1]*v[2] - u[2]*v[1],
           u[2]*v[0] - u[0]*v[2],
-          u[0]*v[1] - u[1]*v[0]
+          u[0]*v[1] - u[1]*v[0],
+          0
       );
       return result;
     }
