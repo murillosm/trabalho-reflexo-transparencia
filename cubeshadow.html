@@ -29,17 +29,20 @@
     in vec4 tangent;
     uniform mat4 vpMatrix;
     uniform mat4 mMatrix;
+    uniform mat4 lvpMatrix;
     out vec2 ftexCoord;
     out vec4 ipNormal;
     out vec4 ipBinormal;
     out vec4 ipTangent;
     out vec4 rotPosition;
+    out vec4 lposition;
 
     void main() {
         ipNormal= mMatrix*normal;
         ipBinormal= mMatrix*binormal;
         ipTangent= mMatrix*tangent;
         rotPosition =mMatrix*position;
+        lposition = lvpMatrix*rotPosition;
         gl_Position = vpMatrix*rotPosition;
         ftexCoord=texCoord;
     }
@@ -55,6 +58,7 @@
     in vec4 ipBinormal;
     in vec4 ipTangent;
     in vec4 rotPosition;
+    in vec4 lposition;
     uniform sampler2D shadowMap;
     uniform sampler2D textureMap;
     uniform sampler2D bumpMap;
@@ -66,17 +70,23 @@
     out vec4 fragColor;
     void main() {
         vec4 bumpNormal = 2.0*texture(bumpMap,ftexCoord) -1.0;
+        vec3 shadowCoord = 0.5*lposition.xyz/lposition.w + 0.5;
+        float depth = texture(shadowMap,shadowCoord.xy).r;
         bumpNormal.w=0.0;
-        mat4 TBN = mat4(normalize(ipTangent), normalize(ipBinormal), normalize( ipNormal), vec4(0.0,0.0,0.0,1.0) );
-        vec4 trueNormal= TBN *bumpNormal;
-        vec4 lightDir= normalize(rotPosition-lightPosition);
-        vec4 reflectLD= reflect(lightDir,trueNormal);
-        vec4 viewDir = normalize( vec4(camPos,1.0) - rotPosition);
-        float n=5.0;
-        vec4 light = ambientLight + lightIntensity* max(0.0,dot(lightDir,trueNormal)) +
-        pow(max(0.0,dot(reflectLD,viewDir)),n);
-        light.a=1.0;
-        fragColor= light*texture(textureMap,ftexCoord);
+        fragColor= texture(textureMap,ftexCoord)*ambientLight;
+        if ( shadowCoord.z  -0.0025 <= depth ){
+            mat4 TBN = mat4(normalize(ipTangent), normalize(ipBinormal), normalize( ipNormal), vec4(0.0,0.0,0.0,1.0) );
+            vec4 trueNormal= TBN *bumpNormal;
+            vec4 lightDir= normalize(rotPosition-lightPosition);
+            vec4 reflectLD= reflect(lightDir,trueNormal);
+            vec4 viewDir = normalize( vec4(camPos,1.0) - rotPosition);
+            float n=5.0;
+            vec4 light = ambientLight + lightIntensity* max(0.0,dot(lightDir,trueNormal)) +
+            pow(max(0.0,dot(reflectLD,viewDir)),n);
+            light.a=1.0;
+            fragColor= light*texture(textureMap,ftexCoord);
+        }
+        fragColor.a=1.0;
     }
 </script>
 
@@ -194,6 +204,7 @@
     quad (4,0,3,7);
 
     //Triangulo 1
+
     positionArray.push (vec4(0.0,1.0,2.0,1.0));
     positionArray.push (vec4(0.25,0.5,2.0,1.0));
     positionArray.push (vec4(-0.25,0.5,2.0,1.0));
@@ -211,22 +222,29 @@
     tangentArray.push(vec3(1.0,0.0,0.0));
 
     //Triangulo 2
-
-    positionArray.push (vec4(-5,-2.0,-5.0,1.0));
-    positionArray.push (vec4(5,-2.0,-5.0,1.0));
-    positionArray.push (vec4(0,-2.0,5.0,1.0));
+    let p1=vec4(-5,-2.0,-5.0,1.0);
+    let p2=vec4(5,-2.0,-5.0,1.0);
+    let p3 = vec4(0,-2.0,5.0,1.0);
+    let tangent=normalize(subtract(p2,p1), true);
+    tangent[3]=0;
+    let binormal=normalize(subtract(p3,p2),true);
+    binormal[3]=0;
+    let normal = cross(tangent,binormal);
+    positionArray.push (p1);
+    positionArray.push (p2);
+    positionArray.push (p3);
     textCoordArray.push(texCoord[0]);
     textCoordArray.push(texCoord[1]);
     textCoordArray.push(texCoord[2]);
-    normalArray.push(vec3(0.0,1.0,0.0));
-    normalArray.push(vec3(0.0,1.0,0.0));
-    normalArray.push(vec3(0.0,1.0,0.0));
-    binormalArray.push(vec3(0.0,0.0,-1.0));
-    binormalArray.push(vec3(0.0,0.0,-1.0));
-    binormalArray.push(vec3(0.0,0.0,-1.0));
-    tangentArray.push(vec3(1.0,0.0,0.0));
-    tangentArray.push(vec3(1.0,0.0,0.0));
-    tangentArray.push(vec3(1.0,0.0,0.0));
+    normalArray.push(normal);
+    normalArray.push(normal);
+    normalArray.push(normal);
+    binormalArray.push(binormal);
+    binormalArray.push(binormal);
+    binormalArray.push(binormal);
+    tangentArray.push(tangent);
+    tangentArray.push(tangent);
+    tangentArray.push(tangent);
 
 
     let positionBuffer = gl.createBuffer();
@@ -321,7 +339,7 @@
     gl.uniform4fv(gl.getUniformLocation(program,"lightIntensity"),lightIntensity);
 
 
-    let eye = vec3(7,1,3.5);
+    let eye = vec3(7,1,6.5);
     gl.uniform3fv(gl.getUniformLocation(program,"camPos"),eye);
     let viewMatrix= lookAt(eye,vec3(0,0,0), vec3(0,1,0));
     let projectionMatrix = perspective(45,aspect,1,30);
@@ -358,6 +376,7 @@
         gl.clear( gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT );
 
         gl.uniformMatrix4fv(vpLoc,false,flatten(vpMatrix))
+        gl.uniformMatrix4fv(gl.getUniformLocation(program,"lvpMatrix"),false,flatten(lviewProjection));
         gl.uniformMatrix4fv(mLoc,false,flatten(ModelMatrix));
         gl.drawArrays(gl.TRIANGLES,0,36);
         gl.uniformMatrix4fv(mLoc,false,flatten(rotateY(0)));
