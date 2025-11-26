@@ -76,7 +76,7 @@
         vec4 light = ambientLight + lightIntensity* max(0.0,dot(lightDir,trueNormal)) +
         pow(max(0.0,dot(reflectLD,viewDir)),n);
         light.a=1.0;
-        fragColor= light*texture(shadowMap,ftexCoord);
+        fragColor= light*texture(textureMap,ftexCoord);
     }
 </script>
 
