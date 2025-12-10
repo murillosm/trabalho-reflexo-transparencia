@@ -15,8 +15,7 @@
 
 	let camera, scene, renderer ,controls;
 	const clock = new THREE.Clock();
-	let roda=null;
-	let pneu=null;
+
 	init();
 
 	function init() {
@@ -66,11 +65,6 @@
 	let i=0;
 	function render() {
 		let  delta=clock.getDelta();
-		i= (i + delta/10) % 360;
-		if ( roda !== null)
-			roda.rotateX (THREE.Math.degToRad(i));
-		if ( pneu !== null)
-			pneu.rotateX (THREE.Math.degToRad(i));
 		controls.update(delta);
 		renderer.render( scene, camera );
 	}
