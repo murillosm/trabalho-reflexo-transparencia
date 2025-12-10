@@ -68,13 +68,34 @@
     uniform vec3 camPos;
 
     out vec4 fragColor;
+
+    vec2 poissonDisk[4] = vec2[](
+    vec2( -0.94201624, -0.39906216 ),
+    vec2( 0.94558609, -0.76890725 ),
+    vec2( -0.094184101, -0.92938870 ),
+    vec2( 0.34495938, 0.29387760 )
+    );
+    const float step = (1.0 / 1024.0 )*4.0;
     void main() {
         vec4 bumpNormal = 2.0*texture(bumpMap,ftexCoord) -1.0;
         vec3 shadowCoord = 0.5*lposition.xyz/lposition.w + 0.5;
         float depth = texture(shadowMap,shadowCoord.xy).r;
         bumpNormal.w=0.0;
         fragColor= texture(textureMap,ftexCoord)*ambientLight;
-        if ( shadowCoord.z  -0.0025 <= depth ){
+
+        float angle =fract(sin(dot(gl_FragCoord.xy ,vec2(12.9898,78.233))) * 43758.5453) * 6.283185307;
+        mat2 rotMatrix = mat2(cos(angle), -sin(angle),
+                sin(angle),  cos(angle));
+        float visibility = 0.0;
+        for (int i = 0; i < 4; ++i) {
+            vec2 offset = rotMatrix * poissonDisk[i] * step;
+            float depth = texture(shadowMap, shadowCoord.xy + offset).r;
+            if (shadowCoord.z - 0.006 <= depth) {
+                visibility += 0.25;
+            }
+        }
+
+        if ( visibility > 0.0 ){
             mat4 TBN = mat4(normalize(ipTangent), normalize(ipBinormal), normalize( ipNormal), vec4(0.0,0.0,0.0,1.0) );
             vec4 trueNormal= TBN *bumpNormal;
             vec4 lightDir= normalize(rotPosition-lightPosition);
@@ -84,7 +105,7 @@
             vec4 light = ambientLight + lightIntensity* max(0.0,dot(lightDir,trueNormal)) +
             pow(max(0.0,dot(reflectLD,viewDir)),n);
             light.a=1.0;
-            fragColor= light*texture(textureMap,ftexCoord);
+            fragColor= light*texture(textureMap,ftexCoord)*visibility;
         }
         fragColor.a=1.0;
     }
@@ -304,6 +325,16 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.uniform1i(gl.getUniformLocation(program,"textureMap"),1) //substituir 0 por 1,2,3... quando estiver com mais de uma textura
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); //Trilinearx'x'zz
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const ext =
+        gl.getExtension("EXT_texture_filter_anisotropic") ||
+        gl.getExtension("MOZ_EXT_texture_filter_anisotropic") ||
+        gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+    if (ext) {
+        const max = gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+        gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, max);
+    }
 
     let image1 = document.getElementById("texture1");
     let texture1 = gl.createTexture();
