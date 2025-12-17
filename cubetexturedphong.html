@@ -39,7 +39,7 @@
         vec4 lightDir= normalize(rotPosition-lightPosition);
         vec4 reflectLD= reflect(lightDir,normalize(ipNormal));
         vec4 viewDir = normalize( vec4(camPos,1.0) - rotPosition);
-        float n=250.0;
+        float n=25.0;
         vec4 light = ambientLight + lightIntensity* max(0.0,dot(lightDir,normalize(ipNormal))) +
         pow(max(0.0,dot(reflectLD,viewDir)),n);
         light.a=1.0;
@@ -127,6 +127,7 @@
         let v1=(subtract(vertex[b],vertex[a]));
         let v2=(subtract(vertex[c],vertex[b]));
         let normal = cross(v1,v2);
+        normal = vec3(normal[0],normal[1],normal[2]);
         normalArray.push(normal);
         normalArray.push(normal);
         normalArray.push(normal);

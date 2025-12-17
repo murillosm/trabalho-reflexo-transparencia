@@ -122,6 +122,7 @@
         let v1=(subtract(vertex[b],vertex[a]));
         let v2=(subtract(vertex[c],vertex[b]));
         let normal = cross(v1,v2);
+        normal = vec3(normal[0],normal[1],normal[2]);
         normalArray.push(normal);
         normalArray.push(normal);
         normalArray.push(normal);
@@ -162,13 +163,6 @@
     let positionLoc= gl.getAttribLocation(program,"position");
     gl.vertexAttribPointer(positionLoc,4,gl.FLOAT,false,0,0);
     gl.enableVertexAttribArray(positionLoc);
-
-    let colorBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,colorBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,flatten(colorArray),gl.STATIC_DRAW);
-    let colorLoc= gl.getAttribLocation(program,"color");
-    gl.vertexAttribPointer(colorLoc,4,gl.FLOAT,false,0,0);
-    gl.enableVertexAttribArray(colorLoc);
 
     let normalBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,normalBuffer);

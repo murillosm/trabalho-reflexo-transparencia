@@ -42,6 +42,11 @@
 
 		loader.load( 'scene.gltf',
 				gltf  => {
+					gltf.parser.getDependencies('mesh').then (
+							mesh=>{
+								console.log(mesh)
+							}
+					)
 					scene.add(gltf.scene)
 				}
 		);
@@ -63,13 +68,13 @@
 		controls.handleResize();
 	}
 	let i=0;
+
 	function render() {
 		let  delta=clock.getDelta();
+
 		controls.update(delta);
 		renderer.render( scene, camera );
 	}
-
-
 
 </script>
 
