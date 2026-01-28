@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Reflexo e Transparência - Computação Gráfica</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+        }
+        #webgl-canvas {
+            display: block;
+        }
+        #info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            background: rgba(0,0,0,0.7);
+            padding: 15px;
+            font-family: Arial, sans-serif;
+            z-index: 100;
+        }
+        #controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            color: white;
+            background: rgba(0,0,0,0.7);
+            padding: 15px;
+            font-family: Arial, sans-serif;
+            z-index: 100;
+        }
+        input[type="range"] {
+            width: 200px;
+        }
+    </style>
+</head>
+<body>
+
+<script type="vertex" id="vsScene">
+    #version 300 es
+    in vec4 position;
+    in vec2 texCoord;
+    in vec3 normal;
+    
+    uniform mat4 vpMatrix;
+    uniform mat4 mMatrix;
+    uniform vec4 clipPlane;
+    
+    out vec2 ftexCoord;
+    out vec3 fnormal;
+    out vec4 fposition;
+    out float clipDistance;
+    
+    void main() {
+        fposition = mMatrix * position;
+        fnormal = normalize(mat3(mMatrix) * normal);
+        ftexCoord = texCoord;
+        gl_Position = vpMatrix * fposition;
+        
+        // Clipping plane - calcula a distância até o plano
+        clipDistance = dot(fposition, clipPlane);
+    }
+</script>
+
+<script type="fragment" id="fsScene">
+    #version 300 es
+    precision highp float;
+    
+    in vec2 ftexCoord;
+    in vec3 fnormal;
+    in vec4 fposition;
+    in float clipDistance;
+    
+    uniform sampler2D textureMap;
+    uniform vec4 lightPosition;
+    uniform vec3 camPos;
+    uniform vec4 ambientLight;
+    uniform vec4 lightIntensity;
+    
+    out vec4 fragColor;
+    
+    void main() {
+        // Discard se estiver no lado errado do clipping plane
+        if(clipDistance < 0.0) discard;
+        
+        // Amostragem de textura
+        vec4 texColor = texture(textureMap, ftexCoord);
+        
+        // Iluminação Phong
+        vec3 N = normalize(fnormal);
+        vec3 L = normalize(lightPosition.xyz - fposition.xyz);
+        vec3 V = normalize(camPos - fposition.xyz);
+        vec3 R = reflect(-L, N);
+        
+        float diffuse = max(0.0, dot(N, L));
+        float specular = pow(max(0.0, dot(R, V)), 32.0);
+        
+        vec4 result = ambientLight * texColor + 
+                      lightIntensity * (diffuse * texColor + specular * vec4(1.0, 1.0, 1.0, 1.0));
+        result.a = 1.0;
+        
+        fragColor = result;
+    }
+</script>
+
+<script type="vertex" id="vsReflection">
+    #version 300 es
+    in vec4 position;
+    in vec2 texCoord;
+    in vec3 normal;
+    
+    uniform mat4 vpMatrix;
+    uniform mat4 mMatrix;
+    
+    out vec2 ftexCoord;
+    out vec3 fnormal;
+    out vec4 fposition;
+    out vec3 viewDir;
+    out vec4 vProjCoord; // Coordenada de projeção para o fragment shader
+    
+    uniform vec3 camPos;
+    
+    void main() {
+        fposition = mMatrix * position;
+        fnormal = normalize(mat3(mMatrix) * normal);
+        ftexCoord = texCoord;
+        viewDir = normalize(camPos - fposition.xyz);
+        
+        gl_Position = vpMatrix * fposition;
+        vProjCoord = gl_Position; // Passa a posição projetada
+    }
+</script>
+
+<script type="fragment" id="fsReflection">
+    #version 300 es
+    precision highp float;
+    
+    in vec2 ftexCoord;
+    in vec3 fnormal;
+    in vec4 fposition;
+    in vec3 viewDir;
+    in vec4 vProjCoord;
+    
+    uniform sampler2D textureMap;
+    uniform sampler2D reflectionMap;
+    uniform vec4 lightPosition;
+    uniform vec3 camPos;
+    uniform vec4 ambientLight;
+    uniform vec4 lightIntensity;
+    uniform float transparency;
+    uniform float reflectivity;
+    uniform float distortionFactor;
+    
+    out vec4 fragColor;
+    
+    void main() {
+        vec3 N = normalize(fnormal);
+        vec3 L = normalize(lightPosition.xyz - fposition.xyz);
+        vec3 V = normalize(camPos - fposition.xyz);
+
+        // CORREÇÃO: Projective Texture Mapping
+        // Converte coordenadas de clip space para coordenadas de textura (0..1)
+        vec2 ndc = (vProjCoord.xy / vProjCoord.w) * 0.5 + 0.5;
+        vec2 reflCoord = ndc;
+
+        // Aplica distorção se necessário
+        if (distortionFactor != 1.0) {
+            vec3 reflectDir = reflect(-V, N);
+            vec2 perturbation = reflectDir.xy * (distortionFactor - 1.0) * 0.02;
+            reflCoord += perturbation;
+        }
+        
+        // Clamp para evitar amostragem fora da textura de reflexo
+        reflCoord = clamp(reflCoord, 0.001, 0.999);
+
+        vec3 reflColor = texture(reflectionMap, reflCoord).rgb;
+        vec3 baseColor = texture(textureMap, ftexCoord).rgb;
+
+        float diffuse = max(dot(N, L), 0.0);
+        vec3 R = reflect(-L, N);
+        float specular = pow(max(dot(R, V), 0.0), 32.0);
+
+        vec3 baseLight = ambientLight.rgb * baseColor + lightIntensity.rgb * baseColor * diffuse;
+
+        float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.0);
+        float reflectionStrength = mix(reflectivity * 0.3, reflectivity, fresnel);
+
+        vec3 finalColor = mix(baseLight.rgb, reflColor.rgb, reflectionStrength * 0.7);
+        finalColor += specular * lightIntensity.rgb * 0.3;
+
+        fragColor = vec4(finalColor, transparency);
+    }
+</script>
+
+<canvas id="webgl-canvas"></canvas>
+
+<div id="info">
+    <h3>Reflexo e Transparência</h3>
+    <p>Controle de câmera:</p>
+    <p>W/A/S/D - Movimento</p>
+    <p>Mouse - Rotação</p>
+</div>
+
+<div id="controls">
+    <label for="transparency">Transparência:</label>
+    <input type="range" id="transparency" min="0" max="1" step="0.01" value="0.7">
+    <p id="transpValue">0.70</p>
+    
+    <label for="reflectivity">Reflexibilidade:</label>
+    <input type="range" id="reflectivity" min="0" max="1" step="0.01" value="0.8">
+    <p id="reflectValue">0.80</p>
+    
+    <label for="distortion">Distorção:</label>
+    <input type="range" id="distortion" min="0.5" max="1.5" step="0.05" value="1.0">
+    <p id="distortValue">1.00</p>
+</div>
+
+<script type="text/javascript" src="Common/MV.js"></script>
+<script type="text/javascript" src="Common/initShaders.js"></script>
+
+<canvas id="textureCanvas" width="256" height="256" hidden></canvas>
+<canvas id="bumpCanvas" width="256" height="256" hidden></canvas>
+
+<script>
+    // ==================== Geração de Texturas ====================
+    
+    function createCheckerboardTexture(canvas, squareSize = 32) {
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width;
+        const height = canvas.height;
+        
+        for(let y = 0; y < height; y += squareSize) {
+            for(let x = 0; x < width; x += squareSize) {
+                const isEven = ((x / squareSize) + (y / squareSize)) % 2 === 0;
+                ctx.fillStyle = isEven ? '#cccccc' : '#333333';
+                ctx.fillRect(x, y, squareSize, squareSize);
+            }
+        }
+        
+        return canvas;
+    }
+    
+    function createMarbleTexture(canvas) {
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width;
+        const height = canvas.height;
+        const imageData = ctx.createImageData(width, height);
+        const data = imageData.data;
+        
+        for(let i = 0; i < data.length; i += 4) {
+            const value = Math.sin(i / 1000) * 128 + 128;
+            data[i] = value;
+            data[i + 1] = value;
+            data[i + 2] = value;
+            data[i + 3] = 255;
+        }
+        
+        ctx.putImageData(imageData, 0, 0);
+        return canvas;
+    }
+    
+    // ==================== Inicialização WebGL ====================
+    
+    const canvas = document.getElementById("webgl-canvas");
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    
+    const gl = canvas.getContext("webgl2");
+    if (!gl) {
+        console.error("WebGL 2 não disponível");
+        document.body.innerHTML = "WebGL 2 é necessário para este exemplo";
+    }
+    
+    // ==================== Configuração Básica ====================
+    
+    gl.clearColor(0.1, 0.1, 0.1, 1);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    
+    // ==================== Programas de Shader ====================
+    
+    const programScene = initShaders(gl, "vsScene", "fsScene");
+    const programReflection = initShaders(gl, "vsReflection", "fsReflection");
+    
+    // ==================== Texturas ====================
+    
+    function createGLTexture(canvas, gl, index) {
+        const texture = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + index);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, canvas);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        return texture;
+    }
+    
+    const textureCanvas = document.getElementById("textureCanvas");
+    createCheckerboardTexture(textureCanvas, 16);
+    const textureScene = createGLTexture(textureCanvas, gl, 0);
+    
+    const marbleCanvas = document.getElementById("bumpCanvas");
+    createMarbleTexture(marbleCanvas);
+    const textureMarble = createGLTexture(marbleCanvas, gl, 1);
+    
+    // ==================== Framebuffer para Reflexão ====================
+    const reflectionFBO = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, reflectionFBO);
+
+    const reflectionTexture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, reflectionTexture);
+    // alocar com tamanho do canvas
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, canvas.width, canvas.height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+    const depthBuffer = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depthBuffer);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, canvas.width, canvas.height);
+
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reflectionTexture, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthBuffer);
+
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        console.error("Framebuffer não completo");
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    
+    // ==================== Geometria ====================
+    
+    function createCube() {
+        const vertices = [
+            -1,-1, 1,1,  1,-1, 1,1,  1, 1, 1,1, -1, 1, 1,1,
+            -1,-1,-1,1, -1, 1,-1,1,  1, 1,-1,1,  1,-1,-1,1,
+            -1, 1,-1,1, -1, 1, 1,1,  1, 1, 1,1,  1, 1,-1,1,
+            -1,-1,-1,1,  1,-1,-1,1,  1,-1, 1,1, -1,-1, 1,1,
+            -1,-1,-1,1, -1,-1, 1,1, -1, 1, 1,1, -1, 1,-1,1,
+             1,-1,-1,1,  1, 1,-1,1,  1, 1, 1,1,  1,-1, 1,1
+        ];
+        const texCoords = [
+            0,0, 1,0, 1,1, 0,1,
+            0,0, 1,0, 1,1, 0,1,
+            0,0, 1,0, 1,1, 0,1,
+            0,0, 1,0, 1,1, 0,1,
+            0,0, 1,0, 1,1, 0,1,
+            0,0, 1,0, 1,1, 0,1
+        ];
+        const normals = [
+             0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1,
+             0, 0,-1, 0, 0,-1, 0, 0,-1, 0, 0,-1,
+             0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0,
+             0,-1, 0, 0,-1, 0, 0,-1, 0, 0,-1, 0,
+            -1, 0, 0,-1, 0, 0,-1, 0, 0,-1, 0, 0,
+             1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0
+        ];
+        const indices = [
+             0,  1,  2,  0,  2,  3,
+             6,  5,  4,  7,  6,  4,
+             8,  9, 10,  8, 10, 11,
+            14, 13, 12, 15, 14, 12,
+            16, 17, 18, 16, 18, 19,
+            22, 21, 20, 23, 22, 20
+        ];
+        return { vertices, texCoords, normals, indices };
+    }
+    function createPlane() {
+        const vertices = [
+            0, -5, -5, 1,
+            0,  5, -5, 1,
+            0,  5,  5, 1,
+            0, -5,  5, 1
+        ];
+        const texCoords = [ 0,0, 1,0, 1,1, 0,1 ];
+        const normals = [ 1,0,0, 1,0,0, 1,0,0, 1,0,0 ];
+        const indices = [0, 1, 2, 0, 2, 3];
+        return { vertices, texCoords, normals, indices };
+    }
+    function createGround() {
+        const vertices = [
+            -10, -3, -10, 1,
+             10, -3, -10, 1,
+             10, -3,  10, 1,
+            -10, -3,  10, 1
+        ];
+        const texCoords = [ 0,0, 4,0, 4,4, 0,4 ];
+        const normals = [ 0,1,0, 0,1,0, 0,1,0, 0,1,0 ];
+        const indices = [0, 1, 2, 0, 2, 3];
+        return { vertices, texCoords, normals, indices };
+    }
+    
+    function setupGeometry(program, geometry) {
+        // Usamos VAO para isolar ponteiros de atributos por malha/programa
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+
+        // Posição
+        const positionBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.vertices), gl.STATIC_DRAW);
+        const positionLoc = gl.getAttribLocation(program, "position");
+        gl.enableVertexAttribArray(positionLoc);
+        gl.vertexAttribPointer(positionLoc, 4, gl.FLOAT, false, 0, 0);
+
+        // Coordenadas de Textura
+        const texCoordBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, texCoordBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.texCoords), gl.STATIC_DRAW);
+        const texCoordLoc = gl.getAttribLocation(program, "texCoord");
+        gl.enableVertexAttribArray(texCoordLoc);
+        gl.vertexAttribPointer(texCoordLoc, 2, gl.FLOAT, false, 0, 0);
+
+        // Normais
+        const normalBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, normalBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.normals), gl.STATIC_DRAW);
+        const normalLoc = gl.getAttribLocation(program, "normal");
+        gl.enableVertexAttribArray(normalLoc);
+        gl.vertexAttribPointer(normalLoc, 3, gl.FLOAT, false, 0, 0);
+
+        // Índices
+        const indexBuffer = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(geometry.indices), gl.STATIC_DRAW);
+
+        // Desvincula para evitar vazamento de estado
+        gl.bindVertexArray(null);
+
+        return {
+            vao,
+            indexBuffer,
+            indexCount: geometry.indices.length
+        };
+    }
+    
+    // ==================== Câmera FlyBy ====================
+    
+    class FlyByCamera {
+        constructor() {
+            this.position = vec3(5, 3, 8);
+            this.target = vec3(0, 1, 0);
+            this.up = vec3(0, 1, 0);
+            this.yaw = -45;
+            this.pitch = -30;
+            this.speed = 0.05;
+            this.sensitivity = 0.3;
+            
+            this.keys = {};
+            window.addEventListener('keydown', (e) => { this.keys[e.key.toLowerCase()] = true; });
+            window.addEventListener('keyup', (e) => { this.keys[e.key.toLowerCase()] = false; });
+            
+            this.mouseDown = false;
+            window.addEventListener('mousedown', () => { this.mouseDown = true; });
+            window.addEventListener('mouseup', () => { this.mouseDown = false; });
+            window.addEventListener('mousemove', (e) => {
+                if(this.mouseDown) {
+                    this.yaw -= e.movementX * this.sensitivity;
+                    this.pitch -= e.movementY * this.sensitivity;
+                    this.pitch = Math.max(-89, Math.min(89, this.pitch));
+                }
+            });
+        }
+        
+        update() {
+            const yawRad = this.yaw * Math.PI / 180;
+            const pitchRad = this.pitch * Math.PI / 180;
+            
+            const forward = vec3(
+                Math.sin(yawRad) * Math.cos(pitchRad),
+                Math.sin(pitchRad),
+                Math.cos(yawRad) * Math.cos(pitchRad)
+            );
+            
+            const right = vec3(
+                Math.cos(yawRad),
+                0,
+                -Math.sin(yawRad)
+            );
+            
+            if(this.keys['w']) {
+                this.position[0] += forward[0] * this.speed;
+                this.position[1] += forward[1] * this.speed;
+                this.position[2] += forward[2] * this.speed;
+            }
+            if(this.keys['s']) {
+                this.position[0] -= forward[0] * this.speed;
+                this.position[1] -= forward[1] * this.speed;
+                this.position[2] -= forward[2] * this.speed;
+            }
+            if(this.keys['a']) {
+                this.position[0] -= right[0] * this.speed;
+                this.position[1] -= right[1] * this.speed;
+                this.position[2] -= right[2] * this.speed;
+            }
+            if(this.keys['d']) {
+                this.position[0] += right[0] * this.speed;
+                this.position[1] += right[1] * this.speed;
+                this.position[2] += right[2] * this.speed;
+            }
+            
+            this.target[0] = this.position[0] + forward[0];
+            this.target[1] = this.position[1] + forward[1];
+            this.target[2] = this.position[2] + forward[2];
+        }
+        
+        getViewMatrix() {
+            return lookAt(this.position, this.target, this.up);
+        }
+    }
+    
+    // ==================== Principais Objetos ====================
+    
+    const camera = new FlyByCamera();
+    
+    const cubeMesh = createCube();
+    const planeMesh = createPlane();
+    const groundMesh = createGround();
+    
+    let cubeGeom = setupGeometry(programScene, cubeMesh);
+    let planeGeom = setupGeometry(programReflection, planeMesh);
+    let groundGeom = setupGeometry(programScene, groundMesh);
+    
+    // ==================== Uniforms e Variáveis ====================
+    
+    let transparency = 0.7;
+    let reflectivity = 0.8;
+    let distortionFactor = 1.0;  // 1.0 = sem distorção, valores diferentes aplicam perturbação
+    
+    document.getElementById("transparency").addEventListener("input", (e) => {
+        transparency = parseFloat(e.target.value);
+        document.getElementById("transpValue").innerText = transparency.toFixed(2);
+    });
+    
+    document.getElementById("reflectivity").addEventListener("input", (e) => {
+        reflectivity = parseFloat(e.target.value);
+        document.getElementById("reflectValue").innerText = reflectivity.toFixed(2);
+    });
+    
+    document.getElementById("distortion").addEventListener("input", (e) => {
+        distortionFactor = parseFloat(e.target.value);
+        document.getElementById("distortValue").innerText = distortionFactor.toFixed(2);
+    });
+    
+    // ==================== Função Render ====================
+    
+    function render() {
+        camera.update();
+        
+        const aspect = canvas.width / canvas.height;
+        const projMatrix = perspective(45, aspect, 0.1, 100);
+        const viewMatrix = camera.getViewMatrix();
+        const vpMatrix = mult(projMatrix, viewMatrix);
+        
+        const lightPos = vec4(10, 10, 10, 1);
+        const camPos = camera.position;
+        const ambientLight = vec4(0.3, 0.3, 0.3, 1);
+        const lightIntensity = vec4(1, 1, 1, 1);
+        
+        // PASSO 1: Reflexão com câmera espelhada e clipping
+        gl.bindFramebuffer(gl.FRAMEBUFFER, reflectionFBO);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        
+        // CORREÇÃO: Limpar com uma cor que não seja preto puro ajuda a ver se o reflexo está funcionando
+        gl.clearColor(0.2, 0.2, 0.2, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        
+        // CORREÇÃO DO PLANO DE CORTE:
+        // A câmera refletida está em X negativo. O espelho está em X=0.
+        // Queremos renderizar o que está na frente do espelho (X > 0).
+        // Vetor normal (1,0,0) aponta para o lado positivo.
+        const clipPlane = vec4(1, 0, 0, 0.1); 
+        
+        const eyeRef = vec3(-camPos[0], camPos[1], camPos[2]);
+        const tgtRef = vec3(-camera.target[0], camera.target[1], camera.target[2]);
+        const viewMatrixRef = lookAt(eyeRef, tgtRef, camera.up);
+        const vpMatrixRef = mult(projMatrix, viewMatrixRef);
+
+        gl.useProgram(programScene);
+        gl.bindVertexArray(cubeGeom.vao);
+        
+        let mMatrix = mult(translate(-3, 1, 0), scale(0.8, 0.8, 0.8));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "vpMatrix"), false, flatten(vpMatrixRef));
+        gl.uniform4fv(gl.getUniformLocation(programScene, "clipPlane"), flatten(clipPlane));
+        gl.uniform4fv(gl.getUniformLocation(programScene, "lightPosition"), flatten(lightPos));
+        gl.uniform3fv(gl.getUniformLocation(programScene, "camPos"), flatten(camPos));
+        gl.uniform4fv(gl.getUniformLocation(programScene, "ambientLight"), flatten(ambientLight));
+        gl.uniform4fv(gl.getUniformLocation(programScene, "lightIntensity"), flatten(lightIntensity));
+        gl.uniform1i(gl.getUniformLocation(programScene, "textureMap"), 0);
+        gl.drawElements(gl.TRIANGLES, cubeGeom.indexCount, gl.UNSIGNED_SHORT, 0);
+        
+        mMatrix = mult(translate(3, 1, 0), scale(0.8, 0.8, 0.8));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
+        gl.drawElements(gl.TRIANGLES, cubeGeom.indexCount, gl.UNSIGNED_SHORT, 0);
+        
+        // PASSO 2: Render para canvas com clipping x > 0 (opcional, ou sem clipping)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(0.1, 0.1, 0.1, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        
+        // Plano de corte normal para a câmera principal (renderizar apenas o que está na frente, se desejar)
+        // Aqui usamos um valor que essencialmente não corta nada visível se não precisarmos
+        const clipPlaneNormal = vec4(0, 0, 0, 0); // Desativa clipping efetivamente ou use vec4(1,0,0,0)
+        
+        gl.useProgram(programScene);
+        gl.bindVertexArray(cubeGeom.vao);
+        
+        mMatrix = mult(translate(-3, 1, 0), scale(0.8, 0.8, 0.8));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "vpMatrix"), false, flatten(vpMatrix));
+        gl.uniform4fv(gl.getUniformLocation(programScene, "clipPlane"), flatten(clipPlaneNormal));
+        gl.uniform4fv(gl.getUniformLocation(programScene, "lightPosition"), flatten(lightPos));
+        gl.uniform3fv(gl.getUniformLocation(programScene, "camPos"), flatten(camPos));
+        gl.uniform4fv(gl.getUniformLocation(programScene, "ambientLight"), flatten(ambientLight));
+        gl.uniform4fv(gl.getUniformLocation(programScene, "lightIntensity"), flatten(lightIntensity));
+        gl.uniform1i(gl.getUniformLocation(programScene, "textureMap"), 0);
+        gl.drawElements(gl.TRIANGLES, cubeGeom.indexCount, gl.UNSIGNED_SHORT, 0);
+
+        mMatrix = mult(translate(3, 1, 0), scale(0.8, 0.8, 0.8));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
+        gl.drawElements(gl.TRIANGLES, cubeGeom.indexCount, gl.UNSIGNED_SHORT, 0);
+
+        // chão
+        gl.bindVertexArray(groundGeom.vao);
+        mMatrix = mat4();
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
+        gl.drawElements(gl.TRIANGLES, groundGeom.indexCount, gl.UNSIGNED_SHORT, 0);
+
+        // plano reflexivo/transparente
+        gl.useProgram(programReflection);
+        gl.bindVertexArray(planeGeom.vao);
+        mMatrix = mat4();
+        gl.uniformMatrix4fv(gl.getUniformLocation(programReflection, "mMatrix"), false, flatten(mMatrix));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programReflection, "vpMatrix"), false, flatten(vpMatrix));
+        gl.uniform4fv(gl.getUniformLocation(programReflection, "lightPosition"), flatten(lightPos));
+        gl.uniform3fv(gl.getUniformLocation(programReflection, "camPos"), flatten(camPos));
+        gl.uniform4fv(gl.getUniformLocation(programReflection, "ambientLight"), flatten(ambientLight));
+        gl.uniform4fv(gl.getUniformLocation(programReflection, "lightIntensity"), flatten(lightIntensity));
+        gl.uniform1i(gl.getUniformLocation(programReflection, "textureMap"), 0);
+        gl.uniform1i(gl.getUniformLocation(programReflection, "reflectionMap"), 2);
+        gl.uniform1f(gl.getUniformLocation(programReflection, "transparency"), transparency);
+        gl.uniform1f(gl.getUniformLocation(programReflection, "reflectivity"), reflectivity);
+        gl.uniform1f(gl.getUniformLocation(programReflection, "distortionFactor"), distortionFactor);
+        
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, reflectionTexture);
+        gl.drawElements(gl.TRIANGLES, planeGeom.indexCount, gl.UNSIGNED_SHORT, 0);
+
+        requestAnimationFrame(render);
+    }
+    
+    // ==================== Iniciar Renderização ====================
+    render();
+    
+    // ==================== Responsivo ====================
+    window.addEventListener('resize', () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        // realocar FBO/reflexo
+        gl.bindTexture(gl.TEXTURE_2D, reflectionTexture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, canvas.width, canvas.height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depthBuffer);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, canvas.width, canvas.height);
+    });
+    
+</script>
+
+</body>
+</html>

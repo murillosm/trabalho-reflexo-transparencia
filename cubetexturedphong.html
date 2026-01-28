@@ -3,7 +3,6 @@
 <script type="vertex" id="vs">
     #version 300 es
     in vec4 position;
-    in vec4 color;
     in vec2 texCoord;
     in vec3 normal;
     uniform mat4 vpMatrix;
@@ -50,7 +49,7 @@
 
 <canvas id="webgl-canvas"></canvas>
 <script type="text/javascript" src="Common/MV.js"></script>
-<img id="texture" src="stone01.png" hidden alt="asdas"/>
+<img id="texture" src="stone01.png" crossorigin="anonymous" hidden alt="asdas"/>
 <script>
     let canvas = document.getElementById("webgl-canvas");
     canvas.width = window.innerWidth;
@@ -168,13 +167,6 @@
     let positionLoc= gl.getAttribLocation(program,"position");
     gl.vertexAttribPointer(positionLoc,4,gl.FLOAT,false,0,0);
     gl.enableVertexAttribArray(positionLoc);
-
-    let colorBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,colorBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,flatten(colorArray),gl.STATIC_DRAW);
-    let colorLoc= gl.getAttribLocation(program,"color");
-    gl.vertexAttribPointer(colorLoc,4,gl.FLOAT,false,0,0);
-    gl.enableVertexAttribArray(colorLoc);
 
     let normalBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,normalBuffer);
