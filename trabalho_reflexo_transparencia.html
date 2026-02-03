@@ -75,7 +75,7 @@
         ftexCoord = texCoord;
         gl_Position = vpMatrix * fposition;
         
-        // Calcula a distância até o clipping plane
+        //calcula a distancia ate o clipping plane
         clipDistance = dot(fposition, clipPlane);
     }
 </script>
@@ -91,28 +91,20 @@
     in float clipDistance;
     
     uniform sampler2D textureMap;
-    uniform sampler2D stoneTexture;
-    uniform sampler2D bumpMap;
     uniform vec4 lightPosition;
     uniform vec3 camPos;
     uniform vec4 ambientLight;
     uniform vec4 lightIntensity;
     uniform vec4 objectColor;
-    uniform bool useStoneTexture;
     
     out vec4 fragColor;
     
     void main() {
-        // Discard baseado no clipping plane
+        // Aplicar clipping plane
         if(clipDistance < 0.0) discard;
         
         // Textura
-        vec4 texColor;
-        if(useStoneTexture) {
-            texColor = texture(stoneTexture, ftexCoord) * objectColor;
-        } else {
-            texColor = texture(textureMap, ftexCoord) * objectColor;
-        }
+        vec4 texColor = texture(textureMap, ftexCoord) * objectColor;
         
         // Iluminação Phong
         vec3 N = normalize(fnormal);
@@ -185,8 +177,7 @@
     void main() {
         vec3 N = normalize(fnormal);
         
-        // Efeito Fresnel - reflexão baseada no ângulo de visão
-        // Quanto mais perpendicular à superfície, mais reflexivo
+        // Efeito Fresnel baseada no ângulo de visão
         float cosTheta = abs(dot(N, viewDir));
         float fresnel = pow(1.0 - cosTheta, 3.0);
         
@@ -282,7 +273,7 @@
         
         float specular = pow(max(0.0, dot(R, viewDir)), 64.0);
         
-        // Cor base do vidro com cor customizável
+        // Cor base do vidro
         vec4 glassColor = sphereColor * vec4(0.7) + 
                           lightIntensity * specular * vec4(0.8);
         
@@ -318,7 +309,11 @@
     <label for="reflectivity">Reflexibilidade:</label>
     <input type="range" id="reflectivity" min="0" max="1" step="0.01" value="0.8">
     <p class="value-display" id="reflectValue">0.80</p>
-</div>
+    
+    <label style="margin-top: 15px; display: flex; align-items: center;">
+        <input type="checkbox" id="showOrbitingSpheres" checked style="margin-right: 8px; width: auto;">
+        <span>Esferas Orbitantes</span>
+    </label>
 
 <script type="text/javascript" src="Common/MV.js"></script>
 <script type="text/javascript" src="Common/initShaders.js"></script>
@@ -355,7 +350,7 @@
     
     // ==================== Texturas ====================
     
-    // Função para criar textura de cor única
+    // Função para criar textura
     function createSolidColorTexture(size = 256, color = '#888888') {
         const canvas2d = document.createElement('canvas');
         canvas2d.width = size;
@@ -433,24 +428,6 @@
     const textureScene = createGLTexture(createSolidColorTexture(256, '#888888'), gl, 0);
     const textureGlass = createGLTextureNoMipmap(createGlassTexture(), gl, 1);
     
-    // Carregar stone texture
-    const stoneTextureImg = new Image();
-    stoneTextureImg.crossOrigin = "anonymous";
-    let stoneTexture;
-    stoneTextureImg.onload = function() {
-        stoneTexture = createGLTexture(stoneTextureImg, gl, 3);
-    };
-    stoneTextureImg.src = "stone01.png";
-    
-    // Carregar bump texture
-    const bumpTextureImg = new Image();
-    bumpTextureImg.crossOrigin = "anonymous";
-    let bumpTexture;
-    bumpTextureImg.onload = function() {
-        bumpTexture = createGLTexture(bumpTextureImg, gl, 4);
-    };
-    bumpTextureImg.src = "bump01.png";
-    
     // ==================== Framebuffer para Reflexão ====================
     
     const reflectionFBO = gl.createFramebuffer();
@@ -484,7 +461,7 @@
     // ==================== Geometria ====================
     
     // Cubo
-    function createCubeGeometry() {
+    function createCubeBlueFaces() {
         const vertex = [
             vec4(-1,-1, 1,1), vec4(-1, 1, 1,1), vec4( 1, 1, 1,1), vec4( 1,-1, 1,1),
             vec4(-1,-1,-1,1), vec4(-1, 1,-1,1), vec4( 1, 1,-1,1), vec4( 1,-1,-1,1)
@@ -507,9 +484,61 @@
         }
         
         quad(0,1,2,3, vec3(0,0,1));   // front
-        quad(3,2,6,7, vec3(1,0,0));   // right
         quad(7,6,5,4, vec3(0,0,-1));  // back
+        
+        return { positions: positionArray, texCoords: texCoordArray, normals: normalArray };
+    }
+    
+    function createCubeYellowFaces() {
+        const vertex = [
+            vec4(-1,-1, 1,1), vec4(-1, 1, 1,1), vec4( 1, 1, 1,1), vec4( 1,-1, 1,1),
+            vec4(-1,-1,-1,1), vec4(-1, 1,-1,1), vec4( 1, 1,-1,1), vec4( 1,-1,-1,1)
+        ];
+        
+        const texCoord = [
+            vec2(0,0), vec2(0,1), vec2(1,1), vec2(1,0)
+        ];
+        
+        let positionArray = [];
+        let texCoordArray = [];
+        let normalArray = [];
+        
+        function quad(a, b, c, d, normal) {
+            positionArray.push(vertex[a], vertex[b], vertex[c]);
+            positionArray.push(vertex[a], vertex[c], vertex[d]);
+            texCoordArray.push(texCoord[0], texCoord[1], texCoord[2]);
+            texCoordArray.push(texCoord[0], texCoord[2], texCoord[3]);
+            for(let i = 0; i < 6; i++) normalArray.push(normal);
+        }
+        
+        quad(3,2,6,7, vec3(1,0,0));   // right
         quad(4,5,1,0, vec3(-1,0,0));  // left
+        
+        return { positions: positionArray, texCoords: texCoordArray, normals: normalArray };
+    }
+    
+    function createCubeGreenFaces() {
+        const vertex = [
+            vec4(-1,-1, 1,1), vec4(-1, 1, 1,1), vec4( 1, 1, 1,1), vec4( 1,-1, 1,1),
+            vec4(-1,-1,-1,1), vec4(-1, 1,-1,1), vec4( 1, 1,-1,1), vec4( 1,-1,-1,1)
+        ];
+        
+        const texCoord = [
+            vec2(0,0), vec2(0,1), vec2(1,1), vec2(1,0)
+        ];
+        
+        let positionArray = [];
+        let texCoordArray = [];
+        let normalArray = [];
+        
+        function quad(a, b, c, d, normal) {
+            positionArray.push(vertex[a], vertex[b], vertex[c]);
+            positionArray.push(vertex[a], vertex[c], vertex[d]);
+            texCoordArray.push(texCoord[0], texCoord[1], texCoord[2]);
+            texCoordArray.push(texCoord[0], texCoord[2], texCoord[3]);
+            for(let i = 0; i < 6; i++) normalArray.push(normal);
+        }
+        
         quad(1,5,6,2, vec3(0,1,0));   // top
         quad(4,0,3,7, vec3(0,-1,0));  // bottom
         
@@ -714,7 +743,9 @@
         };
     }
     
-    const cubeGeometry = setupGeometry(programScene, createCubeGeometry());
+    const cubeGeometryBlue = setupGeometry(programScene, createCubeBlueFaces());
+    const cubeGeometryYellow = setupGeometry(programScene, createCubeYellowFaces());
+    const cubeGeometryGreen = setupGeometry(programScene, createCubeGreenFaces());
     const sphereGeometry = setupGeometry(programGlassObject, createSphereGeometry());
     const planeGeometry = setupGeometry(programGlass, createPlaneGeometry());
     const groundGeometryBrown = setupGeometry(programScene, createGroundHalfBrownGeometry());
@@ -822,7 +853,6 @@
                  0,  0,  0,  1
             );
             
-            // Aplica reflexão: primeiro reflete, depois aplica a view
             return mult(normalView, reflectionMatrix);
         }
     }
@@ -833,6 +863,7 @@
     
     let transparency = 0.7;
     let reflectivity = 0.8;
+    let showOrbitingSpheres = true;
     
     document.getElementById("transparency").addEventListener("input", (e) => {
         transparency = parseFloat(e.target.value);
@@ -842,6 +873,10 @@
     document.getElementById("reflectivity").addEventListener("input", (e) => {
         reflectivity = parseFloat(e.target.value);
         document.getElementById("reflectValue").innerText = reflectivity.toFixed(2);
+    });
+    
+    document.getElementById("showOrbitingSpheres").addEventListener("change", (e) => {
+        showOrbitingSpheres = e.target.checked;
     });
     
     // ==================== Função para Desenhar Geometria ====================
@@ -878,29 +913,27 @@
         const viewMatrix = camera.getViewMatrix();
         const vpMatrix = mult(projMatrix, viewMatrix);
         
-        const lightPos = vec4(8, 8, 8, 1);
+        const lightPos = vec4(0, 15, 5, 1);
         const ambientLight = vec4(0.3, 0.3, 0.3, 1);
         const lightIntensity = vec4(1.0, 1.0, 1.0, 1);
         
-        // ==================== PASSO 1: Renderizar Reflexão no Framebuffer ====================
+        // ==================== Renderizar Reflexão no Framebuffer ====================
         
         gl.bindFramebuffer(gl.FRAMEBUFFER, reflectionFBO);
         gl.viewport(0, 0, 1024, 1024);
         gl.clearColor(0.2, 0.2, 0.3, 1.0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         
-        // Inverter front face para renderizar o reflexo corretamente
+    
         gl.frontFace(gl.CW);
         
-        // Câmera refletida acompanha o movimento da câmera real
         const viewMatrixReflected = camera.getReflectedViewMatrix();
         const vpMatrixReflected = mult(projMatrix, viewMatrixReflected);
         
         // Clipping plane dinâmico: só reflete o lado onde a câmera está
-        // Se a câmera está à esquerda (x<0), mantém apenas x<0; se à direita, mantém apenas x>0
         const clipPlaneReflection = (camera.position[0] >= 0)
-            ? vec4(1, 0, 0, 0.01)   // mantém x > 0
-            : vec4(-1, 0, 0, -0.01); // mantém x < 0
+            ? vec4(1, 0, 0, 0.01) 
+            : vec4(-1, 0, 0, -0.01);
         
         gl.useProgram(programScene);
         
@@ -915,50 +948,77 @@
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, textureScene);
         
-        // Cubo lado esquerdo - com stone texture
-        gl.uniform4fv(gl.getUniformLocation(programScene, "objectColor"), flatten(vec4(1.0, 1.0, 1.0, 1.0)));
-        gl.uniform1i(gl.getUniformLocation(programScene, "useStoneTexture"), 1);
-        if(stoneTexture) {
-            gl.uniform1i(gl.getUniformLocation(programScene, "stoneTexture"), 3);
-            gl.activeTexture(gl.TEXTURE3);
-            gl.bindTexture(gl.TEXTURE_2D, stoneTexture);
-        }
+        // Cubo lado esquerdo - faces azul marinho
+        gl.uniform4fv(gl.getUniformLocation(programScene, "objectColor"), flatten(vec4(0.0, 0.1, 0.3, 1.0)));
         let mMatrix = mult(translate(-5, 1, 0), mult(rotateY(-angle), scale(0.8, 0.8, 0.8)));
         gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
-        drawGeometry(cubeGeometry, 0);
+        drawGeometry(cubeGeometryBlue, 0);
         
-        // Esfera laranja lado direito - mesma posição, câmera refletida faz o trabalho
-        gl.useProgram(programGlassObject);
-        gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "vpMatrix"), false, flatten(vpMatrixReflected));
-        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "clipPlane"), flatten(vec4(0, 0, 0, 0))); // Sem clipping para esferas
-        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "lightPosition"), flatten(lightPos));
-        gl.uniform3fv(gl.getUniformLocation(programGlassObject, "camPos"), flatten(camera.position));
-        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "ambientLight"), flatten(ambientLight));
-        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "lightIntensity"), flatten(lightIntensity));
-        gl.uniform1f(gl.getUniformLocation(programGlassObject, "transparency"), 0.6);
-        gl.uniform1f(gl.getUniformLocation(programGlassObject, "reflectivity"), 0.8);
-        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(1.0, 0.6, 0.2, 0.4)));
-        mMatrix = mult(translate(5, 1, 0), mult(rotateY(angle), scale(0.8, 0.8, 0.8)));
-        gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
-        drawGeometry(sphereGeometry, 0);
+        // Cubo lado esquerdo - faces amarelas
+        gl.uniform4fv(gl.getUniformLocation(programScene, "objectColor"), flatten(vec4(1.0, 0.9, 0.0, 1.0)));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
+        drawGeometry(cubeGeometryYellow, 0);
         
-        // Esfera satélite (azul) que orbita a esfera laranja
-        const orbitRadius = 1.1;
-        const orbitX = 5 + Math.cos((angle * 4) * Math.PI / 180) * orbitRadius;
-        const orbitZ = Math.sin((angle * 4) * Math.PI / 180) * orbitRadius;
-        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(0.2, 0.5, 1.0, 0.4)));
-        mMatrix = mult(translate(orbitX, 1, orbitZ), scale(0.15, 0.15, 0.15));
-        gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
-        drawGeometry(sphereGeometry, 0);
+        // Cubo lado esquerdo - faces verdes
+        gl.uniform4fv(gl.getUniformLocation(programScene, "objectColor"), flatten(vec4(0.0, 0.6, 0.1, 1.0)));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
+        drawGeometry(cubeGeometryGreen, 0);
         
-        // Esfera satélite (verde) que orbita na vertical
-        const orbitRadiusVert = 1.1;
-        const orbitY = 1 + Math.sin((angle * 3) * Math.PI / 180) * orbitRadiusVert;
-        const orbitZVert = Math.cos((angle * 3) * Math.PI / 180) * orbitRadiusVert;
-        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(0.2, 1.0, 0.5, 0.4)));
-        mMatrix = mult(translate(5, orbitY, orbitZVert), scale(0.15, 0.15, 0.15));
-        gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
-        drawGeometry(sphereGeometry, 0);
+        if(camera.position[0] >= 0) {
+            // Esfera laranja lado direito
+            gl.useProgram(programGlassObject);
+            gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "vpMatrix"), false, flatten(vpMatrixReflected));
+            gl.uniform4fv(gl.getUniformLocation(programGlassObject, "clipPlane"), flatten(vec4(0, 0, 0, 0)));
+            gl.uniform4fv(gl.getUniformLocation(programGlassObject, "lightPosition"), flatten(lightPos));
+            gl.uniform3fv(gl.getUniformLocation(programGlassObject, "camPos"), flatten(camera.position));
+            gl.uniform4fv(gl.getUniformLocation(programGlassObject, "ambientLight"), flatten(ambientLight));
+            gl.uniform4fv(gl.getUniformLocation(programGlassObject, "lightIntensity"), flatten(lightIntensity));
+            gl.uniform1f(gl.getUniformLocation(programGlassObject, "transparency"), 0.6);
+            gl.uniform1f(gl.getUniformLocation(programGlassObject, "reflectivity"), 0.8);
+            gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(1.0, 0.6, 0.2, 0.4)));
+            mMatrix = mult(translate(5, 1, 0), mult(rotateY(angle), scale(0.8, 0.8, 0.8)));
+            gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
+            drawGeometry(sphereGeometry, 0);
+            
+            // Renderizar esferas
+            if(showOrbitingSpheres) {
+                // Esfera satélite (azul) que orbita a esfera laranja
+                const orbitRadius = 1.1;
+                const orbitX = 5 + Math.cos((angle * 4) * Math.PI / 180) * orbitRadius;
+                const orbitZ = Math.sin((angle * 4) * Math.PI / 180) * orbitRadius;
+                gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(0.2, 0.5, 1.0, 0.4)));
+                mMatrix = mult(translate(orbitX, 1, orbitZ), scale(0.15, 0.15, 0.15));
+                gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
+                drawGeometry(sphereGeometry, 0);
+                
+                // Esfera satélite (verde) que orbita na vertical
+                const orbitRadiusVert = 1.1;
+                const orbitY = 1 + Math.sin((angle * 3) * Math.PI / 180) * orbitRadiusVert;
+                const orbitZVert = Math.cos((angle * 3) * Math.PI / 180) * orbitRadiusVert;
+                gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(0.2, 1.0, 0.5, 0.4)));
+                mMatrix = mult(translate(5, orbitY, orbitZVert), scale(0.15, 0.15, 0.15));
+                gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
+                drawGeometry(sphereGeometry, 0);
+                
+                // Esfera satélite (vermelha) que orbita transversalmente
+                const orbitRadiusTrans = 1.1;
+                const orbitXRed = 5 + Math.cos((angle * 3.5) * Math.PI / 180) * orbitRadiusTrans;
+                const orbitYRed = 1 + Math.sin((angle * 3.5) * Math.PI / 180) * orbitRadiusTrans;
+                gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(1.0, 0.2, 0.2, 0.4)));
+                mMatrix = mult(translate(orbitXRed, orbitYRed, 0), scale(0.15, 0.15, 0.15));
+                gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
+                drawGeometry(sphereGeometry, 0);
+                
+                // Esfera satélite (roxa) que orbita transversalmente
+                const orbitRadiusTrans2 = 1.1;
+                const orbitXPurple = 5 + Math.cos((angle * 3.5 + 180) * Math.PI / 180) * orbitRadiusTrans2;
+                const orbitYPurple = 1 + Math.sin((angle * 3.5 + 180) * Math.PI / 180) * orbitRadiusTrans2;
+                gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(0.7, 0.2, 1.0, 0.4)));
+                mMatrix = mult(translate(orbitXPurple, orbitYPurple, 0), scale(0.15, 0.15, 0.15));
+                gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
+                drawGeometry(sphereGeometry, 0);
+            }
+        }
         
         gl.useProgram(programScene);
         
@@ -973,7 +1033,6 @@
         gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
         drawGeometry(groundGeometryBrown, 0);
         
-        // Restaurar front face normal
         gl.frontFace(gl.CCW);
         
         // ==================== Renderizar Cena Normal ====================
@@ -998,17 +1057,21 @@
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, textureScene);
         
-        // Cubo lado esquerdo - com stone texture
-        gl.uniform4fv(gl.getUniformLocation(programScene, "objectColor"), flatten(vec4(1.0, 1.0, 1.0, 1.0)));
-        gl.uniform1i(gl.getUniformLocation(programScene, "useStoneTexture"), 1);
-        if(stoneTexture) {
-            gl.uniform1i(gl.getUniformLocation(programScene, "stoneTexture"), 3);
-            gl.activeTexture(gl.TEXTURE3);
-            gl.bindTexture(gl.TEXTURE_2D, stoneTexture);
-        }
+        // Cubo lado esquerdo - faces azul marinho
+        gl.uniform4fv(gl.getUniformLocation(programScene, "objectColor"), flatten(vec4(0.0, 0.1, 0.3, 1.0)));
         mMatrix = mult(translate(-5, 1, 0), mult(rotateY(-angle), scale(0.8, 0.8, 0.8)));
         gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
-        drawGeometry(cubeGeometry, 0);
+        drawGeometry(cubeGeometryBlue, 0);
+        
+        // Cubo lado esquerdo - faces amarelas
+        gl.uniform4fv(gl.getUniformLocation(programScene, "objectColor"), flatten(vec4(1.0, 0.9, 0.0, 1.0)));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
+        drawGeometry(cubeGeometryYellow, 0);
+        
+        // Cubo lado esquerdo - faces verdes
+        gl.uniform4fv(gl.getUniformLocation(programScene, "objectColor"), flatten(vec4(0.0, 0.6, 0.1, 1.0)));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
+        drawGeometry(cubeGeometryGreen, 0);
         
         // Esfera laranja (lado direito)
         gl.useProgram(programGlassObject);
@@ -1024,23 +1087,44 @@
         gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
         drawGeometry(sphereGeometry, 0);
         
-        // Esfera satélite (azul) que orbita a esfera laranja
-        const orbitRadius2 = 1.1;
-        const orbitX2 = 5 + Math.cos((angle * 4) * Math.PI / 180) * orbitRadius2;
-        const orbitZ2 = Math.sin((angle * 4) * Math.PI / 180) * orbitRadius2;
-        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(0.2, 0.5, 1.0, 0.4)));
-        mMatrix = mult(translate(orbitX2, 1, orbitZ2), scale(0.15, 0.15, 0.15));
-        gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
-        drawGeometry(sphereGeometry, 0);
-        
-        // Esfera satélite (verde) que orbita na vertical
-        const orbitRadiusVert2 = 1.1;
-        const orbitY2 = 1 + Math.sin((angle * 3) * Math.PI / 180) * orbitRadiusVert2;
-        const orbitZVert2 = Math.cos((angle * 3) * Math.PI / 180) * orbitRadiusVert2;
-        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(0.2, 1.0, 0.5, 0.4)));
-        mMatrix = mult(translate(5, orbitY2, orbitZVert2), scale(0.15, 0.15, 0.15));
-        gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
-        drawGeometry(sphereGeometry, 0);
+        // Renderizar esferas satélites se estiverem habilitadas
+        if(showOrbitingSpheres) {
+            // Esfera satélite (azul) que orbita a esfera laranja
+            const orbitRadius2 = 1.1;
+            const orbitX2 = 5 + Math.cos((angle * 4) * Math.PI / 180) * orbitRadius2;
+            const orbitZ2 = Math.sin((angle * 4) * Math.PI / 180) * orbitRadius2;
+            gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(0.2, 0.5, 1.0, 0.4)));
+            mMatrix = mult(translate(orbitX2, 1, orbitZ2), scale(0.15, 0.15, 0.15));
+            gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
+            drawGeometry(sphereGeometry, 0);
+            
+            // Esfera satélite (verde) que orbita na vertical
+            const orbitRadiusVert2 = 1.1;
+            const orbitY2 = 1 + Math.sin((angle * 3) * Math.PI / 180) * orbitRadiusVert2;
+            const orbitZVert2 = Math.cos((angle * 3) * Math.PI / 180) * orbitRadiusVert2;
+            gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(0.2, 1.0, 0.5, 0.4)));
+            mMatrix = mult(translate(5, orbitY2, orbitZVert2), scale(0.15, 0.15, 0.15));
+            gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
+            drawGeometry(sphereGeometry, 0);
+            
+            // Esfera satélite (vermelha) que orbita transversalmente
+            const orbitRadiusTrans3 = 1.1;
+            const orbitXRed2 = 5 + Math.cos((angle * 3.5) * Math.PI / 180) * orbitRadiusTrans3;
+            const orbitYRed2 = 1 + Math.sin((angle * 3.5) * Math.PI / 180) * orbitRadiusTrans3;
+            gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(1.0, 0.2, 0.2, 0.4)));
+            mMatrix = mult(translate(orbitXRed2, orbitYRed2, 0), scale(0.15, 0.15, 0.15));
+            gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
+            drawGeometry(sphereGeometry, 0);
+            
+            // Esfera satélite (roxa) que orbita transversalmente
+            const orbitRadiusTrans4 = 1.1;
+            const orbitXPurple2 = 5 + Math.cos((angle * 3.5 + 180) * Math.PI / 180) * orbitRadiusTrans4;
+            const orbitYPurple2 = 1 + Math.sin((angle * 3.5 + 180) * Math.PI / 180) * orbitRadiusTrans4;
+            gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(0.7, 0.2, 1.0, 0.4)));
+            mMatrix = mult(translate(orbitXPurple2, orbitYPurple2, 0), scale(0.15, 0.15, 0.15));
+            gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
+            drawGeometry(sphereGeometry, 0);
+        }
         
         gl.useProgram(programScene);
         
@@ -1081,14 +1165,28 @@
         
         drawGeometry(planeGeometry, 1);
         
+        // ==================== Renderizar Esfera de Luz ====================
+        
+        gl.useProgram(programGlassObject);
+        gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "vpMatrix"), false, flatten(vpMatrix));
+        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "lightPosition"), flatten(lightPos));
+        gl.uniform3fv(gl.getUniformLocation(programGlassObject, "camPos"), flatten(camera.position));
+        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "ambientLight"), flatten(ambientLight));
+        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "lightIntensity"), flatten(lightIntensity));
+        gl.uniform1f(gl.getUniformLocation(programGlassObject, "transparency"), 1.0);
+        gl.uniform1f(gl.getUniformLocation(programGlassObject, "reflectivity"), 0.0);
+        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "sphereColor"), flatten(vec4(1.0, 1.0, 0.8, 1.0)));
+        mMatrix = mult(translate(lightPos[0], lightPos[1], lightPos[2]), scale(0.3, 0.3, 0.3));
+        gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "mMatrix"), false, flatten(mMatrix));
+        gl.uniform4fv(gl.getUniformLocation(programGlassObject, "clipPlane"), flatten(vec4(0, 0, 0, 0)));
+        drawGeometry(sphereGeometry, 0);
+        
         requestAnimationFrame(render);
     }
     
     // ==================== Iniciar Renderização ====================
     
     render();
-    
-        // ==================== Responsivo ====================
         window.addEventListener('resize', () => {
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;

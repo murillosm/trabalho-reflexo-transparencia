@@ -106,7 +106,7 @@
         // Discard baseado no clipping plane
         if(clipDistance < 0.0) discard;
         
-        // Textura - usar stone para cubo verde, ou cor normal
+        // Textura
         vec4 texColor;
         if(useStoneTexture) {
             texColor = texture(stoneTexture, ftexCoord) * objectColor;
@@ -200,7 +200,7 @@
         vec2 screenCoords = (screenPos.xy / screenPos.w) * 0.5 + 0.5;
         vec4 reflectedColor = texture(reflectionMap, screenCoords);
         
-        // Iluminação local no vidro (especular highlight)
+        // Iluminação local no vidro especular highlight
         vec3 L = normalize(lightPosition.xyz - fposition.xyz);
         vec3 R = reflect(-L, N);
         
@@ -330,7 +330,6 @@
     const canvas = document.getElementById("webgl-canvas");
     const gl = canvas.getContext("webgl2");
     
-        // Ajusta o canvas ao tamanho da tela
         canvas.width = window.innerWidth;
         canvas.height = window.innerHeight;
     
@@ -922,7 +921,7 @@
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, textureScene);
         
-        // Cubo 1 (lado esquerdo) - com stone texture
+        // Cubo lado esquerdo - com stone texture
         gl.uniform4fv(gl.getUniformLocation(programScene, "objectColor"), flatten(vec4(1.0, 1.0, 1.0, 1.0)));
         gl.uniform1i(gl.getUniformLocation(programScene, "useStoneTexture"), 1);
         if(stoneTexture) {
@@ -934,7 +933,7 @@
         gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
         drawGeometry(cubeGeometry, 0);
         
-        // Esfera vermelha (lado direito) - mesma posição, câmera refletida faz o trabalho
+        // Esfera laranja lado direito - mesma posição, câmera refletida faz o trabalho
         gl.useProgram(programGlassObject);
         gl.uniformMatrix4fv(gl.getUniformLocation(programGlassObject, "vpMatrix"), false, flatten(vpMatrixReflected));
         gl.uniform4fv(gl.getUniformLocation(programGlassObject, "clipPlane"), flatten(vec4(0, 0, 0, 0))); // Sem clipping para esferas
@@ -974,7 +973,7 @@
         // Restaurar front face normal
         gl.frontFace(gl.CCW);
         
-        // ==================== PASSO 2: Renderizar Cena Normal ====================
+        // ==================== Renderizar Cena Normal ====================
         
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, canvas.width, canvas.height);
@@ -996,7 +995,7 @@
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, textureScene);
         
-        // Cubo 1 (lado esquerdo) - com stone texture
+        // Cubo lado esquerdo - com stone texture
         gl.uniform4fv(gl.getUniformLocation(programScene, "objectColor"), flatten(vec4(1.0, 1.0, 1.0, 1.0)));
         gl.uniform1i(gl.getUniformLocation(programScene, "useStoneTexture"), 1);
         if(stoneTexture) {
@@ -1044,7 +1043,7 @@
         gl.uniformMatrix4fv(gl.getUniformLocation(programScene, "mMatrix"), false, flatten(mMatrix));
         drawGeometry(groundGeometryBrown, 0);
         
-        // ==================== PASSO 3: Renderizar Plano Transparente/Reflexivo ====================
+        // ==================== Renderizar Plano Transparente/Reflexivo ====================
         
         gl.useProgram(programGlass);
         
